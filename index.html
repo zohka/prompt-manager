@@ -1,0 +1,1756 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#1a1a19">
+<title>Prompt Manager</title>
+<style>
+  :root {
+    --bg: #1a1a19;
+    --bg-panel: #262624;
+    --bg-elev: #30302e;
+    --bg-input: #1f1f1e;
+    --border: #3a3a37;
+    --border-soft: #2f2f2d;
+    --text: #f0eee6;
+    --text-sub: #b5b3a8;
+    --text-mute: #807e75;
+    --accent: #d97757;
+    --accent-hover: #e08a6f;
+    --accent-soft: rgba(217, 119, 87, 0.15);
+    --danger: #c5694c;
+    --ok: #7fa37f;
+    --shadow: 0 8px 24px rgba(0,0,0,0.35);
+    --radius: 10px;
+    --radius-sm: 6px;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: var(--bg); color: var(--text);
+    font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Noto Sans JP",
+                 "Yu Gothic UI", "Meiryo", system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-size: 14px; line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    overscroll-behavior: none;
+  }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  input, textarea, select { font: inherit; color: inherit; }
+  textarea { resize: vertical; }
+
+  /* Layout */
+  .app {
+    display: grid;
+    grid-template-columns: 240px 320px 1fr;
+    height: 100vh;
+    height: 100dvh;
+  }
+  .pane {
+    border-right: 1px solid var(--border-soft);
+    background: var(--bg-panel);
+    display: flex; flex-direction: column;
+    min-width: 0; min-height: 0;
+  }
+  .pane:last-child { border-right: 0; background: var(--bg); }
+  .pane-header {
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--border-soft);
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .pane-title {
+    font-size: 13px; font-weight: 600; letter-spacing: 0.04em;
+    color: var(--text-sub); text-transform: uppercase;
+  }
+  .pane-body { flex: 1; overflow-y: auto; padding: 8px; }
+  .pane-footer {
+    padding: 10px 12px; border-top: 1px solid var(--border-soft);
+    display: flex; gap: 6px; flex-wrap: wrap;
+  }
+
+  /* Brand */
+  .brand {
+    display: flex; align-items: center; gap: 8px;
+    font-weight: 700; font-size: 15px; letter-spacing: 0.02em;
+  }
+  .brand-dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 12px var(--accent-soft);
+  }
+
+  /* Buttons */
+  .btn {
+    background: var(--bg-elev);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 7px 12px;
+    border-radius: var(--radius-sm);
+    font-size: 13px;
+    transition: background .15s, border-color .15s, transform .05s;
+    display: inline-flex; align-items: center; gap: 6px;
+    white-space: nowrap;
+  }
+  .btn:hover { background: #3a3a37; border-color: #4a4a45; }
+  .btn:active { transform: translateY(1px); }
+  .btn.primary {
+    background: var(--accent); border-color: var(--accent); color: #1a1a19; font-weight: 600;
+  }
+  .btn.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+  .btn.ghost { background: transparent; border-color: transparent; color: var(--text-sub); }
+  .btn.ghost:hover { background: var(--bg-elev); color: var(--text); }
+  .btn.icon { padding: 6px 8px; min-width: 32px; justify-content: center; }
+  .btn.small { padding: 4px 8px; font-size: 12px; }
+  .btn.danger { color: var(--danger); }
+  .btn.danger:hover { background: rgba(197,105,76,0.12); border-color: rgba(197,105,76,0.4); }
+
+  /* Inputs */
+  .input, .textarea, .select {
+    width: 100%;
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 8px 10px;
+    border-radius: var(--radius-sm);
+    font-size: 13px;
+    outline: none;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  .input:focus, .textarea:focus, .select:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+  .textarea { min-height: 80px; font-family: ui-monospace, "SF Mono", "Menlo", "Consolas", monospace; line-height: 1.55; }
+
+  /* Folder list */
+  .folder-item {
+    display: flex; align-items: center; gap: 8px;
+    padding: 8px 10px;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    color: var(--text-sub);
+    font-size: 13px;
+    user-select: none;
+  }
+  .folder-item:hover { background: var(--bg-elev); color: var(--text); }
+  .folder-item.active {
+    background: var(--accent-soft); color: var(--text);
+    border-left: 2px solid var(--accent); padding-left: 8px;
+  }
+  .folder-icon { opacity: 0.85; flex-shrink: 0; }
+  .folder-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .folder-count {
+    font-size: 11px; color: var(--text-mute);
+    background: var(--bg-input);
+    padding: 1px 6px; border-radius: 10px;
+  }
+  .folder-actions { display: none; gap: 2px; }
+  .folder-item:hover .folder-actions { display: flex; }
+
+  /* Prompt list */
+  .search-bar { padding: 10px 12px; border-bottom: 1px solid var(--border-soft); }
+  .prompt-item {
+    padding: 12px;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    margin-bottom: 4px;
+    border: 1px solid transparent;
+    transition: background .12s;
+  }
+  .prompt-item:hover { background: var(--bg-elev); }
+  .prompt-item.active {
+    background: var(--bg-elev);
+    border-color: var(--accent);
+  }
+  .prompt-item-title {
+    font-weight: 600; font-size: 13px; margin-bottom: 4px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .prompt-item-preview {
+    font-size: 12px; color: var(--text-mute);
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+    overflow: hidden; line-height: 1.45;
+  }
+  .prompt-item-meta {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-top: 6px; gap: 6px; flex-wrap: wrap;
+  }
+  .prompt-item-date { font-size: 11px; color: var(--text-mute); }
+  .empty {
+    padding: 40px 20px; text-align: center; color: var(--text-mute); font-size: 13px;
+  }
+
+  /* Tag chip */
+  .tags { display: flex; flex-wrap: wrap; gap: 4px; }
+  .tag {
+    display: inline-flex; align-items: center; gap: 4px;
+    background: var(--bg-elev);
+    border: 1px solid var(--border);
+    color: var(--text-sub);
+    padding: 2px 8px;
+    border-radius: 12px;
+    font-size: 11px;
+    line-height: 1.6;
+  }
+  .tag.removable { cursor: default; }
+  .tag-remove {
+    background: transparent; border: 0; color: var(--text-mute);
+    padding: 0; line-height: 1; font-size: 14px;
+    margin-left: 2px;
+  }
+  .tag-remove:hover { color: var(--danger); }
+  .tag.suggest { cursor: pointer; border-style: dashed; }
+  .tag.suggest:hover { background: var(--accent-soft); border-color: var(--accent); color: var(--text); }
+
+  /* Editor */
+  .editor { display: flex; flex-direction: column; height: 100%; }
+  .editor-toolbar {
+    padding: 12px 18px;
+    border-bottom: 1px solid var(--border-soft);
+    display: flex; align-items: center; gap: 8px;
+    flex-wrap: wrap;
+    flex-shrink: 0;
+  }
+  .editor-body {
+    flex: 1; overflow-y: auto;
+    padding: 18px 22px 80px;
+  }
+  .editor-section { margin-bottom: 20px; }
+  .editor-label {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 12px; font-weight: 600; letter-spacing: 0.05em;
+    color: var(--text-sub); text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+  .editor-label .actions { display: flex; gap: 4px; }
+  .title-input {
+    background: transparent; border: 0;
+    font-size: 22px; font-weight: 700;
+    color: var(--text);
+    width: 100%; padding: 4px 0;
+    outline: none;
+    border-bottom: 1px solid transparent;
+  }
+  .title-input:focus { border-bottom-color: var(--border); }
+  .title-input::placeholder { color: var(--text-mute); }
+
+  .tag-editor {
+    display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 8px 10px;
+    min-height: 38px;
+  }
+  .tag-editor:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .tag-editor input {
+    flex: 1; min-width: 100px;
+    background: transparent; border: 0; color: var(--text); outline: none;
+    font-size: 13px; padding: 2px 0;
+  }
+  .tag-row { display: flex; gap: 10px; align-items: stretch; flex-wrap: wrap; }
+  .tag-row > * { flex: 1; min-width: 200px; }
+  .saved-tags-pulldown { position: relative; }
+  .pulldown-menu {
+    position: absolute; top: 100%; left: 0; right: 0;
+    background: var(--bg-elev);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    margin-top: 4px;
+    max-height: 240px; overflow-y: auto;
+    z-index: 30;
+    box-shadow: var(--shadow);
+    display: none;
+  }
+  .pulldown-menu.open { display: block; }
+  .pulldown-item {
+    padding: 8px 12px; cursor: pointer; font-size: 13px;
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 8px;
+  }
+  .pulldown-item:hover { background: var(--accent-soft); }
+  .pulldown-empty { padding: 12px; color: var(--text-mute); font-size: 12px; text-align: center; }
+  .pulldown-section {
+    padding: 8px 12px 4px; font-size: 11px; color: var(--text-mute);
+    text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600;
+  }
+
+  /* Output formatter */
+  .output-wrap {
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    overflow: hidden;
+  }
+  .output-tabs {
+    display: flex; border-bottom: 1px solid var(--border);
+    background: var(--bg-panel);
+  }
+  .output-tab {
+    background: transparent; border: 0; color: var(--text-mute);
+    padding: 8px 14px; font-size: 12px;
+    border-bottom: 2px solid transparent;
+  }
+  .output-tab.active { color: var(--text); border-bottom-color: var(--accent); }
+  .output-tab:hover { color: var(--text); }
+  .output-edit {
+    width: 100%; min-height: 180px;
+    background: transparent; border: 0; color: var(--text);
+    padding: 12px 14px; outline: none;
+    font-family: ui-monospace, "SF Mono", "Menlo", "Consolas", monospace;
+    font-size: 13px; line-height: 1.6;
+    resize: vertical;
+  }
+  .output-preview {
+    padding: 14px 16px;
+    min-height: 180px;
+    font-size: 14px; line-height: 1.7;
+    word-wrap: break-word;
+  }
+  .output-preview h1, .output-preview h2, .output-preview h3 {
+    margin: 16px 0 8px; font-weight: 700;
+  }
+  .output-preview h1 { font-size: 1.5em; border-bottom: 1px solid var(--border-soft); padding-bottom: 4px; }
+  .output-preview h2 { font-size: 1.25em; }
+  .output-preview h3 { font-size: 1.1em; }
+  .output-preview p { margin: 6px 0; }
+  .output-preview ul, .output-preview ol { margin: 6px 0; padding-left: 22px; }
+  .output-preview li { margin: 2px 0; }
+  .output-preview code {
+    background: var(--bg-elev); padding: 1px 6px; border-radius: 4px;
+    font-family: ui-monospace, monospace; font-size: 0.9em;
+  }
+  .output-preview pre {
+    background: var(--bg-elev); padding: 12px; border-radius: var(--radius-sm);
+    overflow-x: auto; margin: 8px 0;
+    border: 1px solid var(--border);
+  }
+  .output-preview pre code { background: transparent; padding: 0; }
+  .output-preview blockquote {
+    border-left: 3px solid var(--accent);
+    padding-left: 12px; color: var(--text-sub); margin: 8px 0;
+  }
+  .output-preview a { color: var(--accent); }
+  .output-preview table {
+    border-collapse: collapse; margin: 8px 0;
+  }
+  .output-preview th, .output-preview td {
+    border: 1px solid var(--border); padding: 6px 10px;
+  }
+  .output-preview th { background: var(--bg-elev); }
+  .output-preview hr { border: 0; border-top: 1px solid var(--border); margin: 12px 0; }
+
+  /* Toast */
+  .toast {
+    position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+    background: var(--bg-elev); border: 1px solid var(--border);
+    color: var(--text); padding: 10px 18px; border-radius: 24px;
+    font-size: 13px; box-shadow: var(--shadow);
+    z-index: 1000; opacity: 0; pointer-events: none;
+    transition: opacity .2s, transform .2s;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(-6px); }
+  .toast.ok { border-color: var(--ok); }
+  .toast.err { border-color: var(--danger); }
+
+  /* Modal */
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.6);
+    display: none; align-items: center; justify-content: center;
+    z-index: 100; padding: 16px;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal {
+    background: var(--bg-panel); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 20px;
+    width: 100%; max-width: 420px;
+    box-shadow: var(--shadow);
+  }
+  .modal h3 { margin: 0 0 14px; font-size: 16px; }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+
+  /* Welcome */
+  .welcome {
+    height: 100%; display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    color: var(--text-mute); padding: 40px 20px; text-align: center;
+  }
+  .welcome-icon { font-size: 48px; margin-bottom: 12px; opacity: 0.5; }
+  .welcome h2 { color: var(--text-sub); font-weight: 600; margin: 0 0 6px; }
+
+  /* Mobile hamburger */
+  .mobile-bar {
+    display: none;
+    align-items: center; gap: 8px;
+    padding: 10px 12px;
+    background: var(--bg-panel);
+    border-bottom: 1px solid var(--border-soft);
+    flex-shrink: 0;
+  }
+  .mobile-bar .brand { font-size: 14px; }
+  .hamburger {
+    background: var(--bg-elev); border: 1px solid var(--border);
+    width: 36px; height: 36px; border-radius: var(--radius-sm);
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #3a3a37; border-radius: 4px; }
+  ::-webkit-scrollbar-thumb:hover { background: #4a4a45; }
+
+  /* Responsive */
+  @media (max-width: 900px) {
+    .app {
+      grid-template-columns: 1fr;
+      grid-template-rows: auto 1fr;
+    }
+    .mobile-bar { display: flex; }
+    .pane.folders, .pane.prompts {
+      position: fixed;
+      top: 56px; bottom: 0;
+      width: 85vw; max-width: 340px;
+      z-index: 50;
+      transform: translateX(-100%);
+      transition: transform .25s ease;
+      box-shadow: var(--shadow);
+      border-right: 1px solid var(--border);
+    }
+    .pane.folders.open, .pane.prompts.open { transform: translateX(0); }
+    .pane.prompts {
+      left: 0;
+      transform: translateX(-100%);
+    }
+    .pane.editor-pane {
+      grid-column: 1; grid-row: 2;
+    }
+    .editor-body { padding: 14px 14px 80px; }
+    .title-input { font-size: 18px; }
+    .tag-row > * { flex: 1 1 100%; }
+    .overlay {
+      display: none;
+      position: fixed; inset: 56px 0 0 0; background: rgba(0,0,0,0.5); z-index: 40;
+    }
+    .overlay.show { display: block; }
+  }
+
+  /* svg icons inline */
+  .ico { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+
+  /* Format panel */
+  .format-panel {
+    background: var(--bg-panel);
+    border-bottom: 1px solid var(--border);
+    padding: 12px 14px;
+    display: none;
+  }
+  .format-panel.open { display: block; }
+  .format-panel-title {
+    font-size: 11px; font-weight: 600; color: var(--text-sub);
+    text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 8px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .format-options {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 6px 14px;
+    margin-bottom: 10px;
+  }
+  .format-opt {
+    display: flex; align-items: flex-start; gap: 8px;
+    cursor: pointer; font-size: 12.5px;
+    color: var(--text-sub);
+    padding: 4px 6px; border-radius: 4px;
+    user-select: none;
+    line-height: 1.4;
+  }
+  .format-opt:hover { background: var(--bg-elev); color: var(--text); }
+  .format-opt input[type="checkbox"] {
+    margin: 2px 0 0 0;
+    accent-color: var(--accent);
+    flex-shrink: 0;
+  }
+  .format-opt-label { flex: 1; }
+  .format-opt-hint {
+    display: block; font-size: 11px; color: var(--text-mute); margin-top: 1px;
+  }
+  .format-actions {
+    display: flex; gap: 6px; flex-wrap: wrap;
+    padding-top: 8px;
+    border-top: 1px solid var(--border-soft);
+  }
+  .format-actions .spacer { flex: 1; }
+</style>
+</head>
+<body>
+
+<div class="mobile-bar">
+  <button class="hamburger" id="mobileMenuBtn" aria-label="メニュー">
+    <svg class="ico" viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+  </button>
+  <div class="brand"><span class="brand-dot"></span><span>Prompt Manager</span></div>
+  <button class="btn primary small" id="mobileNewBtn" style="margin-left:auto">＋ 新規</button>
+</div>
+
+<div class="overlay" id="overlay"></div>
+
+<div class="app">
+  <!-- Folders pane -->
+  <aside class="pane folders" id="foldersPane">
+    <div class="pane-header">
+      <div class="brand"><span class="brand-dot"></span><span>Prompt Manager</span></div>
+    </div>
+    <div class="pane-body" id="folderList"></div>
+    <div class="pane-footer">
+      <button class="btn small" id="newFolderBtn">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/></svg>
+        フォルダ追加
+      </button>
+      <button class="btn small ghost" id="manageTagsBtn" title="保存タグ管理">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
+        タグ管理
+      </button>
+      <button class="btn small ghost" id="exportBtn" title="JSON書き出し">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      </button>
+      <button class="btn small ghost" id="importBtn" title="JSON読み込み">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+      </button>
+      <input type="file" id="importFile" accept="application/json" style="display:none">
+    </div>
+  </aside>
+
+  <!-- Prompt list pane -->
+  <section class="pane prompts" id="promptsPane">
+    <div class="pane-header">
+      <div class="pane-title" id="currentFolderTitle">すべて</div>
+      <button class="btn primary small" id="newPromptBtn">
+        <svg class="ico" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        新規
+      </button>
+    </div>
+    <div class="search-bar">
+      <input type="text" class="input" id="searchInput" placeholder="🔍 本文・タイトル・タグで検索">
+    </div>
+    <div class="pane-body" id="promptList"></div>
+  </section>
+
+  <!-- Editor pane -->
+  <main class="pane editor-pane">
+    <div class="editor" id="editor" style="display:none">
+      <div class="editor-toolbar">
+        <button class="btn small" id="copyPromptBtn" title="プロンプトをコピー">
+          <svg class="ico" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+          プロンプトコピー
+        </button>
+        <button class="btn small" id="copyOutputBtn" title="出力をコピー">
+          <svg class="ico" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+          出力コピー
+        </button>
+        <div style="flex:1"></div>
+        <select class="select" id="folderSelect" style="width:auto; max-width:160px"></select>
+        <button class="btn small danger" id="deletePromptBtn" title="削除">
+          <svg class="ico" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+        </button>
+      </div>
+      <div class="editor-body">
+        <div class="editor-section">
+          <input type="text" class="title-input" id="titleInput" placeholder="タイトルなし">
+        </div>
+
+        <div class="editor-section">
+          <div class="editor-label">
+            <span>タグ</span>
+            <div class="actions">
+              <div class="saved-tags-pulldown">
+                <button class="btn small ghost" id="savedTagsBtn">
+                  保存タグから ▾
+                </button>
+                <div class="pulldown-menu" id="savedTagsMenu"></div>
+              </div>
+            </div>
+          </div>
+          <div class="tag-editor" id="tagEditor">
+            <input type="text" id="tagInput" placeholder="タグを追加 (Enterで確定)">
+          </div>
+        </div>
+
+        <div class="editor-section">
+          <div class="editor-label">
+            <span>プロンプト</span>
+          </div>
+          <textarea class="textarea" id="promptInput" placeholder="プロンプトを入力..." style="min-height:140px"></textarea>
+        </div>
+
+        <div class="editor-section">
+          <div class="editor-label">
+            <span>出力結果</span>
+            <div class="actions">
+              <button class="btn small ghost" id="toggleFormatBtn" title="整形オプションを開く">
+                <svg class="ico" viewBox="0 0 24 24" style="width:14px;height:14px"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+                整形
+              </button>
+            </div>
+          </div>
+          <div class="output-wrap">
+            <div class="output-tabs">
+              <button class="output-tab active" data-mode="edit">編集</button>
+              <button class="output-tab" data-mode="preview">プレビュー (Markdown)</button>
+            </div>
+            <div class="format-panel" id="formatPanel">
+              <div class="format-panel-title">
+                <span>文章整形オプション</span>
+                <button class="btn small ghost" id="formatPresetReset" title="既定に戻す">既定</button>
+              </div>
+              <div class="format-options" id="formatOptions"></div>
+              <div class="format-actions">
+                <button class="btn small" id="formatAllOn">全選択</button>
+                <button class="btn small" id="formatAllOff">全解除</button>
+                <div class="spacer"></div>
+                <button class="btn small" id="formatUndoBtn" disabled>元に戻す</button>
+                <button class="btn primary small" id="formatApplyBtn">適用</button>
+              </div>
+            </div>
+            <textarea class="output-edit" id="outputInput" placeholder="LLMからの出力結果を貼り付け..."></textarea>
+            <div class="output-preview" id="outputPreview" style="display:none"></div>
+          </div>
+        </div>
+
+        <div class="editor-section" style="color:var(--text-mute); font-size:11px;" id="metaInfo"></div>
+      </div>
+    </div>
+
+    <div class="welcome" id="welcome">
+      <div class="welcome-icon">
+        <svg class="ico" viewBox="0 0 24 24" style="width:48px;height:48px;color:var(--accent)"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+      </div>
+      <h2>プロンプトを選択してください</h2>
+      <p>または「＋新規」で作成しましょう</p>
+    </div>
+  </main>
+</div>
+
+<!-- Generic modal -->
+<div class="modal-backdrop" id="modal">
+  <div class="modal">
+    <h3 id="modalTitle">タイトル</h3>
+    <div id="modalBody"></div>
+    <div class="modal-actions" id="modalActions"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ============================================================
+   Prompt Manager - Single-file LLM prompt management tool
+   ============================================================ */
+
+/* ---------- Storage layer: IndexedDB ---------- */
+const DB_NAME = 'PromptManagerDB';
+const DB_VERSION = 2;
+let _db = null;
+
+function openDB() {
+  return new Promise((resolve, reject) => {
+    if (_db) return resolve(_db);
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = e => {
+      const db = e.target.result;
+      if (!db.objectStoreNames.contains('prompts')) {
+        db.createObjectStore('prompts', { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains('folders')) {
+        db.createObjectStore('folders', { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains('savedTags')) {
+        db.createObjectStore('savedTags', { keyPath: 'name' });
+      }
+      if (!db.objectStoreNames.contains('settings')) {
+        db.createObjectStore('settings', { keyPath: 'key' });
+      }
+    };
+    req.onsuccess = e => { _db = e.target.result; resolve(_db); };
+    req.onerror = e => reject(e.target.error);
+  });
+}
+
+function idbAll(store) {
+  return openDB().then(db => new Promise((resolve, reject) => {
+    const tx = db.transaction(store, 'readonly');
+    const req = tx.objectStore(store).getAll();
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  }));
+}
+function idbPut(store, value) {
+  return openDB().then(db => new Promise((resolve, reject) => {
+    const tx = db.transaction(store, 'readwrite');
+    tx.objectStore(store).put(value);
+    tx.oncomplete = resolve; tx.onerror = () => reject(tx.error);
+  }));
+}
+function idbDelete(store, key) {
+  return openDB().then(db => new Promise((resolve, reject) => {
+    const tx = db.transaction(store, 'readwrite');
+    tx.objectStore(store).delete(key);
+    tx.oncomplete = resolve; tx.onerror = () => reject(tx.error);
+  }));
+}
+function idbClear(store) {
+  return openDB().then(db => new Promise((resolve, reject) => {
+    const tx = db.transaction(store, 'readwrite');
+    tx.objectStore(store).clear();
+    tx.oncomplete = resolve; tx.onerror = () => reject(tx.error);
+  }));
+}
+
+function idbGet(store, key) {
+  return openDB().then(db => new Promise((resolve, reject) => {
+    const tx = db.transaction(store, 'readonly');
+    const req = tx.objectStore(store).get(key);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  }));
+}
+
+/* ---------- Format option definitions ---------- */
+const FORMAT_OPTIONS = [
+  {
+    id: 'paragraphize',
+    label: '改行箇所に空行を挿入',
+    hint: '改行で区切られた文を段落として読みやすく',
+    defaultOn: true,
+  },
+  {
+    id: 'collapseBlankLines',
+    label: '連続する空行を1つにまとめる',
+    hint: '3行以上の連続空行を空行1つに圧縮',
+    defaultOn: true,
+  },
+  {
+    id: 'trimLines',
+    label: '行頭・行末の余分な空白を削除',
+    hint: '半角/全角スペース・タブを除去',
+    defaultOn: true,
+  },
+  {
+    id: 'collapseSpaces',
+    label: '連続する半角スペースを1つに',
+    hint: '"  " → " "',
+    defaultOn: true,
+  },
+  {
+    id: 'fullToHalfSpace',
+    label: '全角スペースを半角に統一',
+    hint: '　 → " "',
+    defaultOn: false,
+  },
+  {
+    id: 'spaceJpEn',
+    label: '日本語と英数字の間に半角スペース',
+    hint: '日本語English → 日本語 English',
+    defaultOn: false,
+  },
+  {
+    id: 'fullToHalfAlnum',
+    label: '全角英数字を半角に',
+    hint: 'ＡＢＣ１２３ → ABC123',
+    defaultOn: false,
+  },
+  {
+    id: 'halfToFullKana',
+    label: '半角カナを全角に',
+    hint: 'ｱｲｳ → アイウ',
+    defaultOn: false,
+  },
+  {
+    id: 'normalizePunctuation',
+    label: '句読点を全角に統一',
+    hint: ', . → 、 。',
+    defaultOn: false,
+  },
+  {
+    id: 'unifyBullets',
+    label: '箇条書きマーカーを統一',
+    hint: '・/•/* を - に揃える',
+    defaultOn: false,
+  },
+  {
+    id: 'sentenceBreak',
+    label: '句点「。」で改行',
+    hint: '長文を1文ずつ改行（読みやすさ優先）',
+    defaultOn: false,
+  },
+  {
+    id: 'stripTrailingWs',
+    label: 'ファイル末尾の余分な空行を削除',
+    hint: '末尾の空行をすべて取り除く',
+    defaultOn: true,
+  },
+];
+
+/* ---------- Formatters ---------- */
+const FORMATTERS = {
+  trimLines: (s) => s.split('\n').map(l => l.replace(/^[ \t　]+|[ \t　]+$/g, '')).join('\n'),
+  collapseSpaces: (s) => s.replace(/ {2,}/g, ' '),
+  fullToHalfSpace: (s) => s.replace(/　/g, ' '),
+  collapseBlankLines: (s) => s.replace(/\n{3,}/g, '\n\n'),
+  paragraphize: (s) => {
+    // Insert blank line after non-empty lines that are followed by another non-empty line.
+    // Avoid breaking lines inside fenced code blocks or list-like sequences.
+    const lines = s.split('\n');
+    const out = [];
+    let inCode = false;
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      out.push(line);
+      if (/^```/.test(line.trim())) { inCode = !inCode; continue; }
+      if (inCode) continue;
+      const next = lines[i + 1];
+      if (next === undefined) continue;
+      if (line.trim() === '' || next.trim() === '') continue;
+      // Don't double-space consecutive list items / headings
+      const isList = l => /^\s*([-*+]|\d+\.|・|•)\s/.test(l);
+      const isHeading = l => /^#{1,6}\s/.test(l);
+      if (isList(line) && isList(next)) continue;
+      if (isHeading(next)) continue;
+      out.push('');
+    }
+    return out.join('\n');
+  },
+  spaceJpEn: (s) => {
+    const jp = '぀-ゟ゠-ヿ一-鿿㐀-䶿';
+    const en = 'A-Za-z0-9';
+    let r = s.replace(new RegExp(`([${jp}])([${en}])`, 'g'), '$1 $2');
+    r = r.replace(new RegExp(`([${en}])([${jp}])`, 'g'), '$1 $2');
+    return r;
+  },
+  fullToHalfAlnum: (s) =>
+    s.replace(/[！-～]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)),
+  halfToFullKana: (s) => {
+    const map = {
+      'ｶﾞ':'ガ','ｷﾞ':'ギ','ｸﾞ':'グ','ｹﾞ':'ゲ','ｺﾞ':'ゴ',
+      'ｻﾞ':'ザ','ｼﾞ':'ジ','ｽﾞ':'ズ','ｾﾞ':'ゼ','ｿﾞ':'ゾ',
+      'ﾀﾞ':'ダ','ﾁﾞ':'ヂ','ﾂﾞ':'ヅ','ﾃﾞ':'デ','ﾄﾞ':'ド',
+      'ﾊﾞ':'バ','ﾋﾞ':'ビ','ﾌﾞ':'ブ','ﾍﾞ':'ベ','ﾎﾞ':'ボ',
+      'ﾊﾟ':'パ','ﾋﾟ':'ピ','ﾌﾟ':'プ','ﾍﾟ':'ペ','ﾎﾟ':'ポ',
+      'ｳﾞ':'ヴ',
+      'ｱ':'ア','ｲ':'イ','ｳ':'ウ','ｴ':'エ','ｵ':'オ',
+      'ｶ':'カ','ｷ':'キ','ｸ':'ク','ｹ':'ケ','ｺ':'コ',
+      'ｻ':'サ','ｼ':'シ','ｽ':'ス','ｾ':'セ','ｿ':'ソ',
+      'ﾀ':'タ','ﾁ':'チ','ﾂ':'ツ','ﾃ':'テ','ﾄ':'ト',
+      'ﾅ':'ナ','ﾆ':'ニ','ﾇ':'ヌ','ﾈ':'ネ','ﾉ':'ノ',
+      'ﾊ':'ハ','ﾋ':'ヒ','ﾌ':'フ','ﾍ':'ヘ','ﾎ':'ホ',
+      'ﾏ':'マ','ﾐ':'ミ','ﾑ':'ム','ﾒ':'メ','ﾓ':'モ',
+      'ﾔ':'ヤ','ﾕ':'ユ','ﾖ':'ヨ',
+      'ﾗ':'ラ','ﾘ':'リ','ﾙ':'ル','ﾚ':'レ','ﾛ':'ロ',
+      'ﾜ':'ワ','ｦ':'ヲ','ﾝ':'ン',
+      'ｧ':'ァ','ｨ':'ィ','ｩ':'ゥ','ｪ':'ェ','ｫ':'ォ',
+      'ｬ':'ャ','ｭ':'ュ','ｮ':'ョ','ｯ':'ッ',
+      'ｰ':'ー','｡':'。','､':'、','｢':'「','｣':'」','･':'・',
+    };
+    return s.replace(/(ｶﾞ|ｷﾞ|ｸﾞ|ｹﾞ|ｺﾞ|ｻﾞ|ｼﾞ|ｽﾞ|ｾﾞ|ｿﾞ|ﾀﾞ|ﾁﾞ|ﾂﾞ|ﾃﾞ|ﾄﾞ|ﾊﾞ|ﾋﾞ|ﾌﾞ|ﾍﾞ|ﾎﾞ|ﾊﾟ|ﾋﾟ|ﾌﾟ|ﾍﾟ|ﾎﾟ|ｳﾞ|[ｦ-ﾟ])/g, m => map[m] || m);
+  },
+  normalizePunctuation: (s) => s.replace(/，/g, '、').replace(/．/g, '。'),
+  unifyBullets: (s) => s.replace(/^([ \t]*)[・•*]\s+/gm, '$1- '),
+  sentenceBreak: (s) => {
+    // Break after "。" but skip inside code fences
+    const parts = s.split(/(```[\s\S]*?```)/g);
+    return parts.map((part, i) => {
+      if (i % 2 === 1) return part; // code block, untouched
+      return part.replace(/。(?!\n|$)/g, '。\n');
+    }).join('');
+  },
+  stripTrailingWs: (s) => s.replace(/[\s\n]+$/g, '\n').replace(/\n+$/g, '\n'),
+};
+
+const FORMAT_ORDER = [
+  'unifyBullets',
+  'normalizePunctuation',
+  'fullToHalfAlnum',
+  'halfToFullKana',
+  'fullToHalfSpace',
+  'trimLines',
+  'collapseSpaces',
+  'spaceJpEn',
+  'sentenceBreak',
+  'paragraphize',
+  'collapseBlankLines',
+  'stripTrailingWs',
+];
+
+function applyFormatters(text, opts) {
+  let s = text;
+  for (const id of FORMAT_ORDER) {
+    if (opts[id] && FORMATTERS[id]) s = FORMATTERS[id](s);
+  }
+  return s;
+}
+
+/* ---------- App state ---------- */
+const state = {
+  folders: [],     // { id, name }
+  prompts: [],     // { id, folderId, title, prompt, output, tags[], createdAt, updatedAt }
+  savedTags: [],   // { name, category? }
+  currentFolderId: 'all',
+  currentPromptId: null,
+  outputMode: 'edit',
+  searchQuery: '',
+  formatOpts: {},
+  formatUndoStack: [],
+};
+
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+/* ---------- DOM ---------- */
+const $ = id => document.getElementById(id);
+const folderListEl = $('folderList');
+const promptListEl = $('promptList');
+const editorEl = $('editor');
+const welcomeEl = $('welcome');
+const titleInput = $('titleInput');
+const promptInput = $('promptInput');
+const outputInput = $('outputInput');
+const outputPreview = $('outputPreview');
+const tagEditor = $('tagEditor');
+const tagInput = $('tagInput');
+const folderSelect = $('folderSelect');
+const searchInput = $('searchInput');
+const savedTagsBtn = $('savedTagsBtn');
+const savedTagsMenu = $('savedTagsMenu');
+const currentFolderTitle = $('currentFolderTitle');
+
+/* ---------- Toast ---------- */
+let toastTimer;
+function toast(msg, type='ok') {
+  const t = $('toast');
+  t.textContent = msg;
+  t.className = 'toast show ' + type;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.className = 'toast', 1800);
+}
+
+/* ---------- Modal ---------- */
+function modal({ title, body, actions }) {
+  return new Promise(resolve => {
+    $('modalTitle').textContent = title;
+    $('modalBody').innerHTML = '';
+    if (typeof body === 'string') $('modalBody').innerHTML = body;
+    else if (body) $('modalBody').appendChild(body);
+    const actionsEl = $('modalActions');
+    actionsEl.innerHTML = '';
+    actions.forEach(a => {
+      const btn = document.createElement('button');
+      btn.className = 'btn ' + (a.primary ? 'primary' : a.danger ? 'danger' : '');
+      btn.textContent = a.label;
+      btn.onclick = () => { $('modal').classList.remove('open'); resolve(a.value); };
+      actionsEl.appendChild(btn);
+    });
+    $('modal').classList.add('open');
+  });
+}
+function promptDialog(title, placeholder='', initial='') {
+  const wrap = document.createElement('div');
+  const input = document.createElement('input');
+  input.className = 'input'; input.placeholder = placeholder; input.value = initial;
+  wrap.appendChild(input);
+  setTimeout(() => input.focus(), 50);
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      $('modal').querySelector('.btn.primary').click();
+    }
+  });
+  return modal({
+    title, body: wrap,
+    actions: [
+      { label: 'キャンセル', value: null },
+      { label: 'OK', value: () => input.value.trim(), primary: true }
+    ]
+  }).then(v => typeof v === 'function' ? v() : v);
+}
+function confirmDialog(title, message) {
+  return modal({
+    title, body: `<p style="color:var(--text-sub);margin:0">${escapeHtml(message)}</p>`,
+    actions: [
+      { label: 'キャンセル', value: false },
+      { label: '実行', value: true, danger: true }
+    ]
+  });
+}
+
+/* ---------- Escaping & Markdown formatter ---------- */
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c =>
+    ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+}
+
+/* Minimal markdown renderer - safe enough for formatted preview */
+function renderMarkdown(src) {
+  if (!src) return '<p style="color:var(--text-mute)">（出力なし）</p>';
+  let s = src.replace(/\r\n/g, '\n');
+
+  // Extract fenced code blocks first
+  const codeBlocks = [];
+  s = s.replace(/```(\w+)?\n([\s\S]*?)```/g, (m, lang, code) => {
+    const idx = codeBlocks.length;
+    codeBlocks.push({ lang: lang || '', code });
+    return ` CB${idx} `;
+  });
+
+  // Escape
+  s = escapeHtml(s);
+
+  // Headings
+  s = s.replace(/^###### (.+)$/gm, '<h6>$1</h6>');
+  s = s.replace(/^##### (.+)$/gm, '<h5>$1</h5>');
+  s = s.replace(/^#### (.+)$/gm, '<h4>$1</h4>');
+  s = s.replace(/^### (.+)$/gm, '<h3>$1</h3>');
+  s = s.replace(/^## (.+)$/gm, '<h2>$1</h2>');
+  s = s.replace(/^# (.+)$/gm, '<h1>$1</h1>');
+
+  // Blockquote
+  s = s.replace(/^&gt; (.+)$/gm, '<blockquote>$1</blockquote>');
+
+  // Horizontal rule
+  s = s.replace(/^---+$/gm, '<hr>');
+
+  // Tables (simple)
+  s = s.replace(/((?:^\|.+\|\n)+)/gm, block => {
+    const lines = block.trim().split('\n');
+    if (lines.length < 2) return block;
+    const isSep = /^\|[\s:\-|]+\|$/.test(lines[1]);
+    if (!isSep) return block;
+    const parse = l => l.replace(/^\||\|$/g, '').split('|').map(c => c.trim());
+    const head = parse(lines[0]);
+    const rows = lines.slice(2).map(parse);
+    let html = '<table><thead><tr>' + head.map(h => `<th>${h}</th>`).join('') + '</tr></thead><tbody>';
+    rows.forEach(r => {
+      html += '<tr>' + r.map(c => `<td>${c}</td>`).join('') + '</tr>';
+    });
+    html += '</tbody></table>';
+    return html;
+  });
+
+  // Lists
+  s = s.replace(/(?:^[ \t]*[-*+] .+(?:\n|$))+/gm, block => {
+    const items = block.trim().split('\n').map(l => l.replace(/^[ \t]*[-*+] /, ''));
+    return '<ul>' + items.map(i => `<li>${i}</li>`).join('') + '</ul>';
+  });
+  s = s.replace(/(?:^[ \t]*\d+\. .+(?:\n|$))+/gm, block => {
+    const items = block.trim().split('\n').map(l => l.replace(/^[ \t]*\d+\. /, ''));
+    return '<ol>' + items.map(i => `<li>${i}</li>`).join('') + '</ol>';
+  });
+
+  // Inline: bold, italic, code, links
+  s = s.replace(/`([^`\n]+)`/g, '<code>$1</code>');
+  s = s.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
+  s = s.replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>');
+  s = s.replace(/\[([^\]]+)\]\((https?:[^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+
+  // Paragraphs: wrap lines not already block-level
+  s = s.split(/\n{2,}/).map(chunk => {
+    if (/^\s*<(h\d|ul|ol|pre|blockquote|table|hr)/.test(chunk)) return chunk;
+    if (/^ CB\d+ $/.test(chunk.trim())) return chunk;
+    return '<p>' + chunk.replace(/\n/g, '<br>') + '</p>';
+  }).join('\n');
+
+  // Restore code blocks
+  s = s.replace(/ CB(\d+) /g, (m, i) => {
+    const { lang, code } = codeBlocks[i];
+    return `<pre><code class="lang-${escapeHtml(lang)}">${escapeHtml(code)}</code></pre>`;
+  });
+
+  return s;
+}
+
+/* ---------- Render: folders ---------- */
+function renderFolders() {
+  folderListEl.innerHTML = '';
+
+  const counts = {};
+  state.prompts.forEach(p => {
+    counts[p.folderId] = (counts[p.folderId] || 0) + 1;
+  });
+  const totalCount = state.prompts.length;
+
+  const allItem = makeFolderItem({ id: 'all', name: 'すべて' }, totalCount, false);
+  folderListEl.appendChild(allItem);
+
+  const uncategorizedCount = state.prompts.filter(p => !p.folderId || p.folderId === 'uncategorized').length;
+  folderListEl.appendChild(makeFolderItem({ id: 'uncategorized', name: '未分類' }, uncategorizedCount, false));
+
+  state.folders.forEach(f => {
+    folderListEl.appendChild(makeFolderItem(f, counts[f.id] || 0, true));
+  });
+
+  // Update folder select for editor
+  folderSelect.innerHTML = '<option value="uncategorized">未分類</option>' +
+    state.folders.map(f => `<option value="${f.id}">${escapeHtml(f.name)}</option>`).join('');
+
+  currentFolderTitle.textContent =
+    state.currentFolderId === 'all' ? 'すべて'
+    : state.currentFolderId === 'uncategorized' ? '未分類'
+    : state.folders.find(f => f.id === state.currentFolderId)?.name || 'すべて';
+}
+
+function makeFolderItem(folder, count, deletable) {
+  const el = document.createElement('div');
+  el.className = 'folder-item' + (state.currentFolderId === folder.id ? ' active' : '');
+  el.innerHTML = `
+    <svg class="ico folder-icon" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+    <span class="folder-name">${escapeHtml(folder.name)}</span>
+    <span class="folder-count">${count}</span>
+  `;
+  if (deletable) {
+    const actions = document.createElement('div');
+    actions.className = 'folder-actions';
+    actions.innerHTML = `
+      <button class="btn icon small ghost" data-action="rename" title="名前変更">
+        <svg class="ico" viewBox="0 0 24 24" style="width:14px;height:14px"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+      </button>
+      <button class="btn icon small ghost" data-action="delete" title="削除">
+        <svg class="ico" viewBox="0 0 24 24" style="width:14px;height:14px"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+      </button>
+    `;
+    el.appendChild(actions);
+    actions.querySelector('[data-action=rename]').onclick = async (e) => {
+      e.stopPropagation();
+      const newName = await promptDialog('フォルダ名を変更', '', folder.name);
+      if (newName) {
+        folder.name = newName;
+        await idbPut('folders', folder);
+        renderFolders(); renderPromptList();
+      }
+    };
+    actions.querySelector('[data-action=delete]').onclick = async (e) => {
+      e.stopPropagation();
+      const promptsInFolder = state.prompts.filter(p => p.folderId === folder.id).length;
+      const ok = await confirmDialog('フォルダを削除',
+        promptsInFolder > 0
+          ? `「${folder.name}」を削除します。中の${promptsInFolder}件のプロンプトは「未分類」に移動します。`
+          : `「${folder.name}」を削除しますか？`);
+      if (!ok) return;
+      state.prompts.forEach(p => {
+        if (p.folderId === folder.id) {
+          p.folderId = 'uncategorized';
+          idbPut('prompts', p);
+        }
+      });
+      state.folders = state.folders.filter(f => f.id !== folder.id);
+      await idbDelete('folders', folder.id);
+      if (state.currentFolderId === folder.id) state.currentFolderId = 'all';
+      renderFolders(); renderPromptList();
+    };
+  }
+  el.onclick = () => {
+    state.currentFolderId = folder.id;
+    renderFolders();
+    renderPromptList();
+    closeMobilePanes();
+    document.getElementById('promptsPane').classList.add('open');
+    document.getElementById('overlay').classList.add('show');
+  };
+  return el;
+}
+
+/* ---------- Render: prompt list ---------- */
+function renderPromptList() {
+  promptListEl.innerHTML = '';
+  let items = state.prompts.slice();
+
+  if (state.currentFolderId === 'uncategorized') {
+    items = items.filter(p => !p.folderId || p.folderId === 'uncategorized');
+  } else if (state.currentFolderId !== 'all') {
+    items = items.filter(p => p.folderId === state.currentFolderId);
+  }
+
+  const q = state.searchQuery.trim().toLowerCase();
+  if (q) {
+    items = items.filter(p => {
+      const hay = [p.title, p.prompt, p.output, ...(p.tags || [])].join(' ').toLowerCase();
+      return hay.includes(q);
+    });
+  }
+
+  items.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+
+  if (items.length === 0) {
+    promptListEl.innerHTML = '<div class="empty">プロンプトがありません</div>';
+    return;
+  }
+
+  items.forEach(p => {
+    const el = document.createElement('div');
+    el.className = 'prompt-item' + (p.id === state.currentPromptId ? ' active' : '');
+    const date = new Date(p.updatedAt || p.createdAt || Date.now());
+    const dateStr = date.toLocaleDateString('ja-JP', { month: '2-digit', day: '2-digit' }) +
+                    ' ' + date.toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
+    el.innerHTML = `
+      <div class="prompt-item-title">${escapeHtml(p.title || '無題')}</div>
+      <div class="prompt-item-preview">${escapeHtml((p.prompt || '').slice(0, 120))}</div>
+      <div class="prompt-item-meta">
+        <div class="tags">${(p.tags || []).slice(0, 3).map(t => `<span class="tag">${escapeHtml(t)}</span>`).join('')}</div>
+        <span class="prompt-item-date">${dateStr}</span>
+      </div>
+    `;
+    el.onclick = () => {
+      selectPrompt(p.id);
+      if (window.innerWidth <= 900) {
+        closeMobilePanes();
+      }
+    };
+    promptListEl.appendChild(el);
+  });
+}
+
+/* ---------- Editor ---------- */
+let currentPrompt = null;
+let saveTimer = null;
+
+function selectPrompt(id) {
+  const p = state.prompts.find(x => x.id === id);
+  if (!p) return;
+  state.currentPromptId = id;
+  currentPrompt = p;
+  state.formatUndoStack = [];
+  const undoBtn = document.getElementById('formatUndoBtn');
+  if (undoBtn) undoBtn.disabled = true;
+  showEditor(p);
+  renderPromptList();
+}
+
+function showEditor(p) {
+  welcomeEl.style.display = 'none';
+  editorEl.style.display = 'flex';
+  titleInput.value = p.title || '';
+  promptInput.value = p.prompt || '';
+  outputInput.value = p.output || '';
+  folderSelect.value = p.folderId || 'uncategorized';
+  renderTagsInEditor(p.tags || []);
+  setOutputMode(state.outputMode);
+  updateMetaInfo(p);
+}
+
+function updateMetaInfo(p) {
+  const fmt = ts => ts ? new Date(ts).toLocaleString('ja-JP') : '-';
+  $('metaInfo').textContent = `作成: ${fmt(p.createdAt)}  /  更新: ${fmt(p.updatedAt)}`;
+}
+
+function renderTagsInEditor(tags) {
+  tagEditor.querySelectorAll('.tag').forEach(t => t.remove());
+  tags.forEach(t => {
+    const el = makeTagChip(t, true);
+    tagEditor.insertBefore(el, tagInput);
+  });
+}
+
+function makeTagChip(name, removable) {
+  const el = document.createElement('span');
+  el.className = 'tag removable';
+  el.innerHTML = `${escapeHtml(name)}${removable ? '<button class="tag-remove" type="button">×</button>' : ''}`;
+  if (removable) {
+    el.querySelector('.tag-remove').onclick = (e) => {
+      e.stopPropagation();
+      if (!currentPrompt) return;
+      currentPrompt.tags = currentPrompt.tags.filter(t => t !== name);
+      renderTagsInEditor(currentPrompt.tags);
+      schedulePromptSave();
+    };
+  }
+  return el;
+}
+
+function addTagToCurrent(name) {
+  name = name.trim();
+  if (!name || !currentPrompt) return;
+  currentPrompt.tags = currentPrompt.tags || [];
+  if (currentPrompt.tags.includes(name)) return;
+  currentPrompt.tags.push(name);
+  renderTagsInEditor(currentPrompt.tags);
+  schedulePromptSave();
+}
+
+function setOutputMode(mode) {
+  state.outputMode = mode;
+  document.querySelectorAll('.output-tab').forEach(t =>
+    t.classList.toggle('active', t.dataset.mode === mode));
+  if (mode === 'preview') {
+    outputPreview.style.display = 'block';
+    outputInput.style.display = 'none';
+    outputPreview.innerHTML = renderMarkdown(outputInput.value);
+  } else {
+    outputPreview.style.display = 'none';
+    outputInput.style.display = 'block';
+  }
+}
+
+function schedulePromptSave() {
+  if (!currentPrompt) return;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(savePromptNow, 350);
+}
+
+async function savePromptNow() {
+  if (!currentPrompt) return;
+  currentPrompt.title = titleInput.value;
+  currentPrompt.prompt = promptInput.value;
+  currentPrompt.output = outputInput.value;
+  currentPrompt.folderId = folderSelect.value;
+  currentPrompt.updatedAt = Date.now();
+  await idbPut('prompts', currentPrompt);
+  updateMetaInfo(currentPrompt);
+  renderPromptList();
+  renderFolders();
+}
+
+/* ---------- New prompt ---------- */
+async function newPrompt() {
+  const folderId = state.currentFolderId === 'all' ? 'uncategorized' : state.currentFolderId;
+  const p = {
+    id: uid(),
+    folderId,
+    title: '',
+    prompt: '',
+    output: '',
+    tags: [],
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  };
+  state.prompts.push(p);
+  await idbPut('prompts', p);
+  selectPrompt(p.id);
+  renderFolders();
+  renderPromptList();
+  setTimeout(() => titleInput.focus(), 50);
+}
+
+async function deleteCurrentPrompt() {
+  if (!currentPrompt) return;
+  const ok = await confirmDialog('プロンプトを削除', `「${currentPrompt.title || '無題'}」を削除しますか？`);
+  if (!ok) return;
+  await idbDelete('prompts', currentPrompt.id);
+  state.prompts = state.prompts.filter(p => p.id !== currentPrompt.id);
+  currentPrompt = null;
+  state.currentPromptId = null;
+  editorEl.style.display = 'none';
+  welcomeEl.style.display = 'flex';
+  renderFolders();
+  renderPromptList();
+  toast('削除しました');
+}
+
+/* ---------- Folders ---------- */
+async function newFolder() {
+  const name = await promptDialog('フォルダを作成', 'フォルダ名');
+  if (!name) return;
+  const f = { id: uid(), name };
+  state.folders.push(f);
+  await idbPut('folders', f);
+  renderFolders();
+}
+
+/* ---------- Saved tags pulldown ---------- */
+function renderSavedTagsMenu() {
+  savedTagsMenu.innerHTML = '';
+  const current = (currentPrompt?.tags) || [];
+
+  if (state.savedTags.length === 0) {
+    savedTagsMenu.innerHTML = `<div class="pulldown-empty">保存タグがありません<br><small>タグ管理から追加できます</small></div>`;
+    return;
+  }
+  const byCategory = {};
+  state.savedTags.forEach(t => {
+    const cat = t.category || 'その他';
+    (byCategory[cat] = byCategory[cat] || []).push(t);
+  });
+  Object.keys(byCategory).forEach(cat => {
+    const sec = document.createElement('div');
+    sec.className = 'pulldown-section';
+    sec.textContent = cat;
+    savedTagsMenu.appendChild(sec);
+    byCategory[cat].forEach(t => {
+      const item = document.createElement('div');
+      item.className = 'pulldown-item';
+      const inUse = current.includes(t.name);
+      item.innerHTML = `<span>${escapeHtml(t.name)}</span>${inUse ? '<span style="color:var(--accent);font-size:11px">✓</span>' : ''}`;
+      item.onclick = () => {
+        if (!inUse) addTagToCurrent(t.name);
+        savedTagsMenu.classList.remove('open');
+      };
+      savedTagsMenu.appendChild(item);
+    });
+  });
+}
+
+async function openTagManagement() {
+  const wrap = document.createElement('div');
+  wrap.innerHTML = `
+    <div style="margin-bottom:10px">
+      <div style="display:flex;gap:6px">
+        <input class="input" id="newTagName" placeholder="タグ名 (例: GPT-4, 翻訳)">
+        <input class="input" id="newTagCat" placeholder="カテゴリ (例: モデル)" style="width:140px">
+        <button class="btn primary" id="addSavedTag">追加</button>
+      </div>
+    </div>
+    <div id="savedTagList" style="max-height:300px;overflow-y:auto;border:1px solid var(--border);border-radius:6px"></div>
+  `;
+  const renderList = () => {
+    const list = wrap.querySelector('#savedTagList');
+    list.innerHTML = '';
+    if (state.savedTags.length === 0) {
+      list.innerHTML = '<div class="pulldown-empty">タグがありません</div>';
+      return;
+    }
+    state.savedTags.forEach(t => {
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-bottom:1px solid var(--border-soft);gap:8px';
+      row.innerHTML = `
+        <div style="display:flex;gap:8px;align-items:center;flex:1;min-width:0">
+          <span class="tag">${escapeHtml(t.name)}</span>
+          <span style="color:var(--text-mute);font-size:11px">${escapeHtml(t.category || '')}</span>
+        </div>
+        <button class="btn small ghost danger">削除</button>
+      `;
+      row.querySelector('button').onclick = async () => {
+        state.savedTags = state.savedTags.filter(x => x.name !== t.name);
+        await idbDelete('savedTags', t.name);
+        renderList();
+        renderSavedTagsMenu();
+      };
+      list.appendChild(row);
+    });
+  };
+  setTimeout(() => {
+    renderList();
+    wrap.querySelector('#addSavedTag').onclick = async () => {
+      const name = wrap.querySelector('#newTagName').value.trim();
+      const cat = wrap.querySelector('#newTagCat').value.trim();
+      if (!name) return;
+      if (state.savedTags.find(t => t.name === name)) { toast('既に存在します', 'err'); return; }
+      const tag = { name, category: cat || 'その他' };
+      state.savedTags.push(tag);
+      await idbPut('savedTags', tag);
+      wrap.querySelector('#newTagName').value = '';
+      wrap.querySelector('#newTagCat').value = '';
+      renderList();
+      renderSavedTagsMenu();
+    };
+  }, 30);
+  await modal({
+    title: '保存タグ管理',
+    body: wrap,
+    actions: [{ label: '閉じる', value: true, primary: true }]
+  });
+}
+
+/* ---------- Import / Export ---------- */
+async function exportJSON() {
+  const data = {
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    folders: state.folders,
+    prompts: state.prompts,
+    savedTags: state.savedTags,
+  };
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `prompts-${new Date().toISOString().slice(0,10)}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+  toast('JSONを書き出しました');
+}
+
+async function importJSON(file) {
+  try {
+    const text = await file.text();
+    const data = JSON.parse(text);
+    if (!data.prompts) throw new Error('不正な形式です');
+    const mode = await modal({
+      title: 'JSON読み込み',
+      body: `<p style="color:var(--text-sub);margin:0">プロンプト: ${data.prompts.length}件 / フォルダ: ${(data.folders||[]).length}件<br>取り込み方法を選択してください</p>`,
+      actions: [
+        { label: 'キャンセル', value: null },
+        { label: '追加マージ', value: 'merge' },
+        { label: '全置換', value: 'replace', danger: true, primary: true },
+      ]
+    });
+    if (!mode) return;
+    if (mode === 'replace') {
+      await idbClear('prompts'); await idbClear('folders'); await idbClear('savedTags');
+      state.folders = []; state.prompts = []; state.savedTags = [];
+    }
+    for (const f of (data.folders || [])) {
+      if (!state.folders.find(x => x.id === f.id)) {
+        state.folders.push(f); await idbPut('folders', f);
+      }
+    }
+    for (const p of data.prompts) {
+      if (mode === 'merge' && state.prompts.find(x => x.id === p.id)) {
+        p.id = uid();
+      }
+      state.prompts.push(p); await idbPut('prompts', p);
+    }
+    for (const t of (data.savedTags || [])) {
+      if (!state.savedTags.find(x => x.name === t.name)) {
+        state.savedTags.push(t); await idbPut('savedTags', t);
+      }
+    }
+    renderFolders(); renderPromptList(); renderSavedTagsMenu();
+    toast('読み込み完了');
+  } catch (e) {
+    console.error(e);
+    toast('読み込みに失敗: ' + e.message, 'err');
+  }
+}
+
+/* ---------- Copy ---------- */
+async function copyText(text, label='コピー') {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(label + 'しました');
+  } catch (e) {
+    const ta = document.createElement('textarea');
+    ta.value = text; document.body.appendChild(ta);
+    ta.select(); document.execCommand('copy'); ta.remove();
+    toast(label + 'しました');
+  }
+}
+
+/* ---------- Mobile panel toggle ---------- */
+function closeMobilePanes() {
+  document.getElementById('foldersPane').classList.remove('open');
+  document.getElementById('promptsPane').classList.remove('open');
+  document.getElementById('overlay').classList.remove('show');
+}
+
+/* ---------- Event bindings ---------- */
+function bindEvents() {
+  $('newPromptBtn').onclick = newPrompt;
+  $('mobileNewBtn').onclick = newPrompt;
+  $('newFolderBtn').onclick = newFolder;
+  $('deletePromptBtn').onclick = deleteCurrentPrompt;
+  $('copyPromptBtn').onclick = () => currentPrompt && copyText(currentPrompt.prompt || '', 'プロンプトをコピー');
+  $('copyOutputBtn').onclick = () => currentPrompt && copyText(currentPrompt.output || '', '出力をコピー');
+  $('manageTagsBtn').onclick = openTagManagement;
+  $('exportBtn').onclick = exportJSON;
+  $('importBtn').onclick = () => $('importFile').click();
+  $('importFile').onchange = (e) => {
+    if (e.target.files[0]) importJSON(e.target.files[0]);
+    e.target.value = '';
+  };
+
+  titleInput.addEventListener('input', schedulePromptSave);
+  promptInput.addEventListener('input', schedulePromptSave);
+  outputInput.addEventListener('input', () => {
+    schedulePromptSave();
+    if (state.outputMode === 'preview') outputPreview.innerHTML = renderMarkdown(outputInput.value);
+  });
+  folderSelect.addEventListener('change', () => { schedulePromptSave(); setTimeout(renderFolders, 400); });
+
+  tagInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter' || e.key === ',') {
+      e.preventDefault();
+      const v = tagInput.value.trim();
+      if (v) { addTagToCurrent(v); tagInput.value = ''; }
+    } else if (e.key === 'Backspace' && !tagInput.value && currentPrompt?.tags?.length) {
+      currentPrompt.tags.pop();
+      renderTagsInEditor(currentPrompt.tags);
+      schedulePromptSave();
+    }
+  });
+  tagEditor.addEventListener('click', () => tagInput.focus());
+
+  document.querySelectorAll('.output-tab').forEach(t => {
+    t.onclick = () => setOutputMode(t.dataset.mode);
+  });
+
+  $('toggleFormatBtn').onclick = () => {
+    const panel = $('formatPanel');
+    panel.classList.toggle('open');
+    if (panel.classList.contains('open')) renderFormatOptions();
+  };
+  $('formatApplyBtn').onclick = applyFormatToOutput;
+  $('formatUndoBtn').onclick = undoFormatToOutput;
+  $('formatAllOn').onclick = () => setAllFormatOpts(true);
+  $('formatAllOff').onclick = () => setAllFormatOpts(false);
+  $('formatPresetReset').onclick = () => {
+    const defaults = {};
+    FORMAT_OPTIONS.forEach(o => defaults[o.id] = !!o.defaultOn);
+    state.formatOpts = defaults;
+    saveFormatOpts();
+    renderFormatOptions();
+  };
+
+  searchInput.addEventListener('input', () => {
+    state.searchQuery = searchInput.value;
+    renderPromptList();
+  });
+
+  savedTagsBtn.onclick = (e) => {
+    e.stopPropagation();
+    renderSavedTagsMenu();
+    savedTagsMenu.classList.toggle('open');
+  };
+  document.addEventListener('click', (e) => {
+    if (!savedTagsBtn.parentElement.contains(e.target)) savedTagsMenu.classList.remove('open');
+  });
+
+  $('mobileMenuBtn').onclick = () => {
+    const foldersPane = document.getElementById('foldersPane');
+    const isOpen = foldersPane.classList.contains('open');
+    closeMobilePanes();
+    if (!isOpen) {
+      foldersPane.classList.add('open');
+      document.getElementById('overlay').classList.add('show');
+    }
+  };
+  document.getElementById('overlay').onclick = closeMobilePanes;
+
+  // Save before unload
+  window.addEventListener('beforeunload', () => { if (saveTimer) savePromptNow(); });
+
+  // Keyboard shortcut: Cmd/Ctrl+S to save (already auto, but flash a toast)
+  document.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key === 's') {
+      e.preventDefault();
+      savePromptNow().then(() => toast('保存しました'));
+    }
+    if ((e.metaKey || e.ctrlKey) && e.key === 'n') {
+      e.preventDefault();
+      newPrompt();
+    }
+    if ((e.metaKey || e.ctrlKey) && e.key === 'f') {
+      e.preventDefault();
+      searchInput.focus();
+    }
+  });
+}
+
+/* ---------- Format panel ---------- */
+function defaultFormatOpts() {
+  const o = {};
+  FORMAT_OPTIONS.forEach(opt => o[opt.id] = !!opt.defaultOn);
+  return o;
+}
+async function loadFormatOpts() {
+  const rec = await idbGet('settings', 'formatOpts');
+  state.formatOpts = (rec && rec.value) ? { ...defaultFormatOpts(), ...rec.value } : defaultFormatOpts();
+}
+async function saveFormatOpts() {
+  await idbPut('settings', { key: 'formatOpts', value: state.formatOpts });
+}
+function renderFormatOptions() {
+  const wrap = $('formatOptions');
+  wrap.innerHTML = '';
+  FORMAT_OPTIONS.forEach(opt => {
+    const lab = document.createElement('label');
+    lab.className = 'format-opt';
+    lab.innerHTML = `
+      <input type="checkbox" ${state.formatOpts[opt.id] ? 'checked' : ''}>
+      <span class="format-opt-label">
+        ${escapeHtml(opt.label)}
+        <span class="format-opt-hint">${escapeHtml(opt.hint)}</span>
+      </span>
+    `;
+    lab.querySelector('input').onchange = (e) => {
+      state.formatOpts[opt.id] = e.target.checked;
+      saveFormatOpts();
+    };
+    wrap.appendChild(lab);
+  });
+}
+function setAllFormatOpts(on) {
+  FORMAT_OPTIONS.forEach(o => state.formatOpts[o.id] = !!on);
+  saveFormatOpts();
+  renderFormatOptions();
+}
+function applyFormatToOutput() {
+  if (!currentPrompt) { toast('プロンプトを選択してください', 'err'); return; }
+  const before = outputInput.value;
+  const after = applyFormatters(before, state.formatOpts);
+  if (before === after) { toast('変更はありません'); return; }
+  state.formatUndoStack.push(before);
+  if (state.formatUndoStack.length > 10) state.formatUndoStack.shift();
+  outputInput.value = after;
+  $('formatUndoBtn').disabled = false;
+  if (state.outputMode === 'preview') outputPreview.innerHTML = renderMarkdown(after);
+  schedulePromptSave();
+  toast('整形しました');
+}
+function undoFormatToOutput() {
+  const prev = state.formatUndoStack.pop();
+  if (prev === undefined) return;
+  outputInput.value = prev;
+  if (state.formatUndoStack.length === 0) $('formatUndoBtn').disabled = true;
+  if (state.outputMode === 'preview') outputPreview.innerHTML = renderMarkdown(prev);
+  schedulePromptSave();
+  toast('元に戻しました');
+}
+
+/* ---------- Seed sample if empty ---------- */
+async function seedIfEmpty() {
+  if (state.prompts.length > 0 || state.folders.length > 0) return;
+  const folders = [
+    { id: uid(), name: '📝 文章作成' },
+    { id: uid(), name: '💻 コーディング' },
+    { id: uid(), name: '🌍 翻訳' },
+  ];
+  for (const f of folders) { state.folders.push(f); await idbPut('folders', f); }
+
+  const tags = [
+    { name: 'Claude 4', category: 'モデル' },
+    { name: 'GPT-4', category: 'モデル' },
+    { name: 'Gemini', category: 'モデル' },
+    { name: '要約', category: 'ジャンル' },
+    { name: 'コード生成', category: 'ジャンル' },
+    { name: '翻訳', category: 'ジャンル' },
+    { name: 'ブレスト', category: 'ジャンル' },
+  ];
+  for (const t of tags) { state.savedTags.push(t); await idbPut('savedTags', t); }
+
+  const samplePrompt = {
+    id: uid(),
+    folderId: folders[1].id,
+    title: 'サンプル: フィボナッチ数列',
+    prompt: 'Pythonでフィボナッチ数列を生成する関数を、再帰とメモ化の2パターンで書いてください。',
+    output: '# フィボナッチ数列 2パターン\n\n## 1. 再帰版\n\n```python\ndef fib(n):\n    if n < 2: return n\n    return fib(n-1) + fib(n-2)\n```\n\n## 2. メモ化版\n\n```python\nfrom functools import lru_cache\n\n@lru_cache(maxsize=None)\ndef fib(n):\n    if n < 2: return n\n    return fib(n-1) + fib(n-2)\n```\n\n**ポイント:**\n- 再帰版は `O(2^n)` で n=30 あたりから遅くなる\n- メモ化版は `O(n)`\n- 大きな n では反復版がより安全',
+    tags: ['Claude 4', 'コード生成'],
+    createdAt: Date.now(), updatedAt: Date.now(),
+  };
+  state.prompts.push(samplePrompt);
+  await idbPut('prompts', samplePrompt);
+}
+
+/* ---------- Boot ---------- */
+async function boot() {
+  try {
+    await openDB();
+    const [folders, prompts, savedTags] = await Promise.all([
+      idbAll('folders'), idbAll('prompts'), idbAll('savedTags')
+    ]);
+    state.folders = folders;
+    state.prompts = prompts;
+    state.savedTags = savedTags;
+    await loadFormatOpts();
+    await seedIfEmpty();
+    bindEvents();
+    renderFolders();
+    renderPromptList();
+    renderSavedTagsMenu();
+  } catch (e) {
+    console.error(e);
+    toast('初期化エラー: ' + e.message, 'err');
+  }
+}
+
+boot();
+</script>
+</body>
+</html>
